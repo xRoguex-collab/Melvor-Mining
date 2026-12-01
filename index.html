@@ -444,7 +444,7 @@ function rUpd(done,attr,cnt,val){var seen={},h=[];
 // while you're typing in a route box, hold the new route until you leave the box (so the box isn't replaced mid-typing)
 var _rPend=null;
 function setRoute(R){var a=document.activeElement,el=document.getElementById("mRoute");
-  if(a&&el.contains(a)&&a.tagName==="INPUT"){_rPend=R;return}_rPend=null;el.innerHTML=R}
+  if(a&&el.contains(a)&&a.tagName==="INPUT"&&a.type!=="checkbox"){_rPend=R;return}_rPend=null;el.innerHTML=R}
 document.addEventListener("focusout",function(e){var el=document.getElementById("mRoute");if(_rPend!==null&&el&&el.contains(e.target)){var R=_rPend;setTimeout(function(){if(!el.contains(document.activeElement)||document.activeElement.tagName!=="INPUT"){_rPend=null;el.innerHTML=R}},0)}});
 document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.closest&&e.target.closest("#mRoute input"))e.target.blur()});
 var MTIER=["Novice","Easy","Adept","Intermediate","Hard","Expert"],MPTS=[1,2,3,5,8,12];
@@ -1243,7 +1243,7 @@ function gTable(M){var names=Object.keys(M).filter(function(n){return M[n].need>
 function gRerender(){gReset();_cFull=null;_hFull=null;_rFull=null;if(S&&S.mastery&&tab==="m")S.mastery()}
 document.addEventListener("change",function(e){var d=e.target.dataset||{};
   if(d.gopt){GOPT[d.gopt]=e.target.checked?1:0;gsave();e.target.blur();gRerender()}
-  else if(d.gov!==undefined){var v=parseFloat(e.target.value);if(isNaN(v)||v<=0)delete GOV[d.gov];else GOV[d.gov]=v;gsave();gRerender()}});
+  else if(d.gov!==undefined){var v=parseFloat(e.target.value);if(isNaN(v)||v<=0)delete GOV[d.gov];else GOV[d.gov]=v;gsave();e.target.blur();gRerender()}});
 function gUseC(r,c){var u={};r.inp.forEach(function(i){u[i[0]]=(u[i[0]]||0)+i[1]*c.keep*c.br});return u}
 function gUseH(r,c){var u={};r.inp.forEach(function(i){u[i[0]]=(u[i[0]]||0)+i[1]*c.keep*c.bph});return u}
 function gCol(s){return '<td>'+(s.g>0?mTime(s.g):'<span class="legend">–</span>')+'</td>'}
@@ -3594,7 +3594,13 @@ function MV2Save(bytes){
       sk.stats={v:V,items:I,cur:Cu}}
     if(en==="Astrology"&&C.Action){var ab=bytes.subarray(C.Action.p,C.Action.end),txt=new TextDecoder("latin1").decode(ab),mm=txt.match(/MelvorBase:[A-Za-z0-9]+/g)||[];out.astro=mm.map(sid)}
     if(C.Food){var fr=new R(C.Food.p,C.Food.end);if(fr.b())sk.food=sid(fr.s())}
-    if(en==="Bank"&&C.Inventory){try{var bi=new R(C.Inventory.p,C.Inventory.end),BK={};bi.i32();var ntb=bi.i32();for(var tb2=0;tb2<ntb;tb2++){bi.i32();bi.i32();bi.i32();bi.b();bi.b();var ns2=bi.i32();for(var z2=0;z2<ns2;z2++){var q2=bi.i32();bi.b();bi.b();var iid=sid(bi.s());BK[iid]=(BK[iid]||0)+q2}bi.s();var ntg=bi.i32();for(var z3=0;z3<ntg;z3++){bi.b();bi.b();bi.s()}}out.bank=BK}catch(e){}}
+    if(en==="Bank"&&C.Inventory){try{var bi=new R(C.Inventory.p,C.Inventory.end),BK={};bi.i32();var ntb=bi.i32();for(var tb2=0;tb2<ntb;tb2++){bi.i32();bi.i32();bi.i32();bi.b();bi.b();var ns2=bi.i32();for(var z2=0;z2<ns2;z2++){var q2=bi.i32();bi.b();bi.b();var iid=sid(bi.s());BK[iid]=(BK[iid]||0)+q2}bi.s();var ntg=bi.i32();for(var z3=0;z3<ntg;z3++){bi.b();bi.b();bi.s()}}if(bi.p>C.Inventory.end)throw new Error("overran");out.bank=BK}catch(e){
+      // layout changed in a newer game version: find the item stacks directly (int amount, 2 flags, "MelvorBase:Item"), only where two or more sit back to back
+      try{var a0=C.Inventory.p,a1=C.Inventory.end,PRE=[77,101,108,118,111,114,66,97,115,101,58],HB={},hn=0,pe={};
+        var rec=function(i){if(i+7>a1)return null;var q=dv.getInt32(i,true);if(q<0||bytes[i+4]>1||bytes[i+5]>1)return null;var L=bytes[i+6];if(L<12||L>127||i+7+L>a1)return null;
+          for(var j=0;j<11;j++)if(bytes[i+7+j]!==PRE[j])return null;var t=td.decode(bytes.subarray(i+18,i+7+L));return /^[A-Za-z0-9_]+$/.test(t)?[i+7+L,t,q]:null};
+        for(var i3=a0;i3<a1;i3++){var r3=rec(i3);if(!r3)continue;if(rec(r3[0])||pe[i3]){HB[r3[1]]=(HB[r3[1]]||0)+r3[2];hn++;pe[r3[0]]=1;i3=r3[0]-1}}
+        if(hn)out.bank=HB;else out.bankErr=String(e&&e.message||e)}catch(e2){out.bankErr=String(e&&e.message||e)}}}
     if(C.Shop){var sh=new R(C.Shop.p,C.Shop.end);sh.b();sh.b();sh.b();sh.i32();sh.i32();var nsp=sh.i32();for(var u=0;u<nsp;u++){var cnt2=sh.i32();out.shop[sid(sh.s())]=cnt2}}
     out.skills[en]=sk}
   return out}
@@ -3630,7 +3636,7 @@ function mv2Derive(S){
   for(var dn in SAVEMAP.dis){var rq=SAVEMAP.dis[dn],ok=true,unk=false;
     rq.forEach(function(q){if(q[0]==="shop")ok=ok&&(S.shop[q[1]]>0);else if(q[0]==="lvl")ok=ok&&((lv[q[1]]||1)>=q[2]);else if(q[0]==="found")ok=ok&&(found[q[1]]>0);else if(q[0]==="eq")ok=ok&&thEq.indexOf(IT[q[1]]||q[1])>=0;else if(q[0]==="stat")ok=ok&&stat(q[1],q[2])>=q[3];else unk=true});
     D.dis[dn]=unk&&ok?null:ok}
-  var hb=SK.Herblore&&SK.Herblore.stats&&SK.Herblore.stats.items.HerbloreItemGained;if(S.bank){D.bank={};for(var bk in S.bank)if(S.bank[bk]>0&&GG.names[bk])D.bank[GG.names[bk]]=S.bank[bk]}D.herb={made:hb||{},shop:Object.keys(S.shop).filter(function(k){return S.shop[k]>0})};
+  var hb=SK.Herblore&&SK.Herblore.stats&&SK.Herblore.stats.items.HerbloreItemGained;if(S.bankErr)D.bankErr=S.bankErr;if(S.bank){D.bank={};for(var bk in S.bank)if(S.bank[bk]>0&&GG.names[bk])D.bank[GG.names[bk]]=S.bank[bk]}D.herb={made:hb||{},shop:Object.keys(S.shop).filter(function(k){return S.shop[k]>0})};
   return D}
 var MV2SKILLMAP={mining:"Mining",thieving:"Thieving",crafting:"Crafting",woodcutting:"Woodcutting",herblore:"Herblore",runecrafting:"Runecrafting"};
 function mv2Apply(D){
@@ -3661,7 +3667,7 @@ function mv2Apply(D){
   controls();render();mv2Status(D)}
 function mv2Status(D,msg){var el=document.getElementById("saveStat");if(!el)return;
   if(msg){el.innerHTML=msg;return}
-  var t=new Date(D.at),s=D.skills,parts=[];["Mining","Thieving","Crafting","Woodcutting","Herblore","Runecrafting"].forEach(function(k){if(s[k])parts.push(k+" "+s[k].lvl+" ("+s[k].pts+" / "+s[k].tot+" guild points)")});
+  var t=new Date(D.at),s=D.skills,parts=[];["Mining","Thieving","Crafting","Woodcutting","Herblore","Runecrafting"].forEach(function(k){if(s[k])parts.push(k+" "+s[k].lvl+" ("+s[k].pts+" / "+s[k].tot+" guild points)")});parts.push(D.bank?"Bank: "+Object.keys(D.bank).length+" crafting/brewing materials read":'<span class="warn">Bank: couldn\u2019t read it from this save'+(D.bankErr?" ("+esc(D.bankErr)+")":"")+'</span>');
   el.innerHTML='<b>Loaded'+(MV2H?' and watching':'')+'</b> · save read '+t.toLocaleTimeString()+(D.mod?' · file saved by the game '+new Date(D.mod).toLocaleTimeString():'')+'<br>'+parts.join(" · ")}
 var MV2H=null,MV2MOD=0,MV2T=null;
 function mv2Load(file,quiet){return file.arrayBuffer().then(function(buf){var S=mv2Decode(buf),D=mv2Derive(S);D.mod=file.lastModified;MV2MOD=file.lastModified;
