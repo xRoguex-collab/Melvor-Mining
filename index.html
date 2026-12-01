@@ -93,6 +93,7 @@ th.srt:hover{color:var(--ink)}
 th .arw{margin-left:4px;font-size:10px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 .legend{color:var(--mute);font-size:13px;margin-top:8px}
+#saveCard.drop{outline:2px dashed var(--best);outline-offset:3px;background:color-mix(in srgb,var(--best) 8%,var(--card))}
 .mi{width:96px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit}
 .mdone{color:var(--best);font-weight:700}
 code{background:var(--line);padding:1px 5px;border-radius:4px}
@@ -120,7 +121,7 @@ li{margin:4px 0}
 <button class="btn" id="saveLoad" style="margin:0">Load save file</button><input type="file" id="saveFile" accept=".sav,.bak" style="display:none">
 <button class="btn" id="saveReload" style="margin:0;display:none" title="Read the same save file again — no searching">Reload my save</button>
 <button class="btn" id="saveWatch" style="margin:0" title="Chrome or Edge: re-reads your save every 30 seconds while this page is open">Watch my save (auto-update)</button>
-<button class="btn" id="saveForget" style="margin:0">Forget</button></div>
+<button class="btn" id="saveForget" style="margin:0">Forget</button><span class="legend" style="margin-left:4px">or drag your save file onto this box</span></div><div class="legend" id="dropStat" style="margin-top:6px;display:none"></div>
 <div class="legend" id="saveStat" style="margin-top:6px">Fills in your levels, toolbelt gear, shop upgrades, distractions, guild ranks, pets and Mastery Guild progress from your <b>save_….sav</b> file (in the game’s <b>saves</b> folder). Read-only — the file never leaves your computer. Chrome and Edge won’t let a web page <i>watch</i> files inside AppData, so to auto-update, have Windows keep a copy in Documents and watch that copy.
 <details style="margin-top:4px"><summary>How to keep a copy in Documents</summary>Open PowerShell, run this and leave the window open while you play (replace the first path with your <b>saves</b> folder). It re-copies the save every minute when the game saves:<br><code style="user-select:all">robocopy "C:\Users\YOU\AppData\Roaming\…\saves" "$env:USERPROFILE\Documents\MV2 Save" save_*.sav /MOT:1</code><br>Then click <b>Watch my save</b> and pick the copy in <b>Documents\MV2 Save</b>.</details></div></div>
 
@@ -3668,6 +3669,21 @@ document.addEventListener("click",function(e){var id=e.target.id;
       .catch(function(err){if(err&&err.name==="AbortError")return;mv2Status(null,'<span class="warn">This page isn’t allowed to watch files here ('+esc(err.message||err.name)+'). Open the dashboard on its own site (GitHub Pages) in Chrome or Edge, or use “Load save file”.</span>')})}
   if(id==="saveForget"){try{localStorage.removeItem("mv2save")}catch(x){}MV2H=null;clearInterval(MV2T);MV2SAVED=null;mv2HPut(null);mv2ShowReload();mv2Status(null,"Save data cleared from this browser. Reload the page to go back to the defaults.")}});
 (function(){var D=null;try{D=JSON.parse(localStorage.getItem("mv2save")||"null")}catch(e){}if(D&&D.skills)setTimeout(function(){mv2Apply(D)},0)})();
+// Drag & drop: Chrome/Edge can give a live link to a dropped file (getAsFileSystemHandle) — if it does, the page watches it like "Watch my save"
+(function(){var card=document.getElementById("saveCard"),ds=document.getElementById("dropStat");if(!card)return;
+  var note=function(ok,msg){ds.style.display="";ds.innerHTML=(ok?'<span style="color:var(--best);font-weight:700">✓ ':'<span class="warn">')+msg+'</span>'};
+  ["dragenter","dragover"].forEach(function(ev){card.addEventListener(ev,function(e){e.preventDefault();e.dataTransfer.dropEffect="copy";card.classList.add("drop")})});
+  card.addEventListener("dragleave",function(e){if(!card.contains(e.relatedTarget))card.classList.remove("drop")});
+  card.addEventListener("drop",function(e){e.preventDefault();card.classList.remove("drop");
+    var dt=e.dataTransfer,it=dt.items&&dt.items[0],f=dt.files&&dt.files[0];if(!f)return;
+    var hp=null;try{hp=it&&it.getAsFileSystemHandle?it.getAsFileSystemHandle():null}catch(x){hp=Promise.reject(x)}// must be asked for during the drop event
+    var once=function(why){MV2H=null;clearInterval(MV2T);return mv2Load(f).then(function(){note(false,"Loaded once — "+why+" Drop it again (or use Load save file) to update.")})};
+    if(!hp){once("this browser can’t keep a live link to a dropped file.");return}
+    hp.then(function(h){if(!h||h.kind!=="file")throw new Error("no file link");
+        return mv2UseHandle(h,true).then(function(){MV2SAVED=h;mv2HPut(h);mv2ShowReload();
+          note(true,"Watching "+esc(f.name)+" — the page re-reads it every 30 seconds while it’s open. Next visit, click “Watch my save” (or “Reload my save”) to pick it up again without dragging.")})})
+      .catch(function(err){once("the browser didn’t allow a live link ("+esc((err&&(err.message||err.name))||"blocked")+").")})});
+})();
 </script>
 </body>
 </html>
