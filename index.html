@@ -1191,29 +1191,33 @@ function gSources(){if(_gS)return _gS;var B={};
       var add=function(n,v){if(!(v>0)||!GMAT[n])return;(B[n]=B[n]||[]).push({rate:v,sk:S.name,src:t.n,r:t,c:c,id:id})};
       if(id==="thieving"){for(var n in GMAT)add(n,titemRate(t,c,n))}else for(var n2 in c.out)add(n2,c.out[n2])})})});
   return _gS=B}
-// seconds (and gold) to get one of item n
+// one of item n: own time (s per item, not counting its materials), its materials per item (crafted sources), gold per item, total time without bank (t)
 function gSec(n,seen){if(_gM[n])return _gM[n];seen=seen||{};
-  if(GOV[n]>0)return _gM[n]={s:3600/GOV[n],gp:0,src:"Your rate",unk:0,own:1};
-  if(GG.shop[n])return _gM[n]={s:0,gp:GG.shop[n][0],src:"Buy from the shop ("+fmt(GG.shop[n][0])+" GP each)",unk:0};
-  var none={s:0,gp:0,src:"No source in the dashboard — type your rate",unk:1};
+  if(GOV[n]>0)return _gM[n]={own:3600/GOV[n],t:3600/GOV[n],sub:[],gp:0,src:"Your rate",unk:0};
+  if(GG.shop[n])return _gM[n]={own:0,t:0,sub:[],gp:GG.shop[n][0],src:"Buy from the shop ("+fmt(GG.shop[n][0])+" GP each)",unk:0};
+  var none={own:0,t:0,sub:[],gp:0,src:"No source in the dashboard — type your rate",unk:1};
   if(seen[n])return none;seen[n]=1;var best=null;
-  (gSources()[n]||[]).forEach(function(o){var s=3600/o.rate,gp=0,sub=[];
-    if(o.id==="crafting"||o.id==="runecrafting"){var per=o.c.br/o.rate;o.r.inp.forEach(function(i){var q=i[1]*o.c.keep*per,g=gSec(i[0],seen);s+=q*g.s;gp+=q*g.gp;sub.push([i[0],q])})}
-    var c={s:s,gp:gp,src:o.sk+": "+o.src,unk:0,sub:sub};if(!best||c.s<best.s)best=c});
+  (gSources()[n]||[]).forEach(function(o){var own=3600/o.rate,t=own,sub=[];
+    if(o.id==="crafting"||o.id==="runecrafting"){var per=o.c.br/o.rate;o.r.inp.forEach(function(i){var q=i[1]*o.c.keep*per;t+=q*gSec(i[0],seen).t;sub.push([i[0],q])})}
+    var c={own:own,t:t,sub:sub,gp:0,src:o.sk+": "+o.src,unk:0};if(!best||c.t<best.t)best=c});
   delete seen[n];return _gM[n]=best||none}
+var GBANKAT=null;try{var _gb2=JSON.parse(localStorage.getItem("mv2save")||"null");if(_gb2&&_gb2.bank)GBANKAT=_gb2.mod||_gb2.at}catch(e){}
 function gStock(P,n){var k="bank:"+n;return P[k]===undefined?(GOPT.bank&&GBANK&&GBANK[n]||0):P[k]}
-function gCost(use,dt,P){if(!GOPT.on||!use)return 0;var h=0;for(var n in use){var need=use[n]*dt-gStock(P,n);if(need>0)h+=need*gSec(n).s/3600}return h}
-function gApply(use,dt,P,M){if(!use)return;for(var n in use){var u=use[n]*dt,st=gStock(P,n),b=Math.min(st,u);P["bank:"+n]=st-b;var m=M[n]=M[n]||{need:0,bank:0};m.need+=u;m.bank+=b}}
-function gOpts(){return '<div style="margin:0 0 8px"><label style="margin-right:16px"><input type="checkbox" data-gopt="on"'+(GOPT.on?" checked":"")+'> Include time to gather materials</label><label><input type="checkbox" data-gopt="bank"'+(GOPT.bank?" checked":"")+'> Use what’s already in my bank'+(GBANK?' (from your save)':' (load your save)')+'</label></div>'}
+// get q of item n: take what the bank has (if on), make/gather the rest; crafted materials go down to their own materials (and the bank again)
+function gWalk(n,q,P,M,d){if(!(q>0)||d>5)return 0;var st=gStock(P,n),b=Math.min(st,q),rest=q-b,g=gSec(n),h=rest*g.own/3600;
+  if(M){P["bank:"+n]=st-b;var m=M[n]=M[n]||{need:0,bank:0,h:0,gp:0,d:d};m.need+=q;m.bank+=b;m.h+=h;m.gp+=rest*g.gp;m.d=Math.min(m.d,d)}
+  g.sub.forEach(function(x){h+=gWalk(x[0],x[1]*rest,P,M,d+1)});return h}
+function gCost(use,dt,P){if(!GOPT.on||!use)return 0;var h=0;for(var n in use)h+=gWalk(n,use[n]*dt,P,null,0);return h}
+function gApply(use,dt,P,M){if(!use)return;for(var n in use)gWalk(n,use[n]*dt,P,M,0)}
+function gWhen(){if(!GBANK)return "load your save";var t=GBANKAT?new Date(GBANKAT):null;return t?"from your save, "+t.toLocaleDateString(undefined,{month:"short",day:"numeric"})+" "+t.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}):"from the 23 Nov save built into the page — load your save to update it"}
+function gOpts(){return '<div style="margin:0 0 8px"><label style="margin-right:16px"><input type="checkbox" data-gopt="on"'+(GOPT.on?" checked":"")+'> Include time to gather materials</label><label><input type="checkbox" data-gopt="bank"'+(GOPT.bank?" checked":"")+'> Use what’s already in my bank <span class="legend">('+gWhen()+')</span></label></div>'}
 function gTable(M){var names=Object.keys(M).filter(function(n){return M[n].need>0.5});if(!names.length)return "";
-  var rows=[],tot=0,gp=0,unk=[];
-  var line=function(n,q,bank,d){var g=gSec(n),get=Math.max(0,q-bank),h=get*g.s/3600;if(!d){tot+=h;gp+=get*g.gp}if(g.unk&&get>0.5&&unk.indexOf(n)<0)unk.push(n);
-    rows.push('<tr><td style="padding-left:'+(6+d*18)+'px">'+(d?"↳ ":"")+esc(n)+'</td><td>'+fmt(q)+'</td><td>'+(d?"":bank>0.5?fmt(bank):"–")+'</td><td>'+fmt(get)+'</td><td>'+(g.unk?'<span class="warn">'+g.src+'</span>':esc(g.src))+'</td><td><input class="mi" type="number" min="0" data-gov="'+esc(n)+'" value="'+(GOV[n]||"")+'" placeholder="'+(g.unk?"items / hr":g.s>0?fmt(3600/g.s):"")+'" aria-label="'+esc(n)+' per hour" style="width:90px"></td><td>'+(g.unk||get<0.5?"–":d?'<span class="legend">in the line above</span>':mTime(h))+'</td></tr>');
-    if(d<3&&g.sub&&get>0)g.sub.forEach(function(x){line(x[0],x[1]*get,0,d+1)})};
-  names.sort(function(a,b){return M[b].need*gSec(b).s-M[a].need*gSec(a).s||alpha(a,b)}).forEach(function(n){line(n,M[n].need,M[n].bank,0)});
-  return '<h3 style="margin:18px 0 6px">Materials for this route</h3><div class="legend" style="margin-bottom:6px">Gathering time uses the fastest source the dashboard knows at your current level and gear (it doesn’t include that skill’s own mastery). Type your own items per hour for anything else (e.g. herbs from Farming) — saved in this browser.</div>'+
-    '<table><thead><tr><th>Material</th><th>Needed</th><th>In bank</th><th>To get</th><th>Fastest source</th><th>Your items / hr</th><th>Gather time</th></tr></thead><tbody>'+rows.join("")+
-    '<tr><td><b>Total</b></td><td></td><td></td><td></td><td>'+(gp>0?fmt(gp)+" GP of shop purchases":"")+'</td><td></td><td><b>'+mTime(tot)+'</b></td></tr></tbody></table>'+
+  var tot=0,gp=0,unk=[];
+  var rows=names.sort(function(a,b){return M[b].h-M[a].h||M[a].d-M[b].d||alpha(a,b)}).map(function(n){var m=M[n],g=gSec(n),get=Math.max(0,m.need-m.bank),have=GBANK&&GBANK[n]||0;tot+=m.h;gp+=m.gp;if(g.unk&&get>0.5)unk.push(n);
+    return '<tr><td>'+esc(n)+(m.d?' <span class="legend">(material for '+(m.d>1?"crafted materials":"a crafted material")+')</span>':'')+'</td><td>'+fmt(m.need)+'</td><td>'+(have>0.5?fmt(have):"–")+'</td><td>'+(m.bank>0.5?fmt(m.bank):"–")+'</td><td>'+fmt(get)+'</td><td>'+(g.unk?'<span class="warn">'+g.src+'</span>':esc(g.src))+'</td><td><input class="mi" type="number" min="0" data-gov="'+esc(n)+'" value="'+(GOV[n]||"")+'" placeholder="'+(g.unk?"items / hr":g.own>0?fmt(3600/g.own):"")+'" aria-label="'+esc(n)+' per hour" style="width:90px"></td><td>'+(g.unk||get<0.5?"–":mTime(m.h))+'</td></tr>'});
+  return '<h3 style="margin:18px 0 6px">Materials for this route</h3><div class="legend" style="margin-bottom:6px">'+(GOPT.bank?'Your bank is used first, in route order (also for the materials of things you craft). ':'Your bank isn’t used (tick the box above to use it). ')+'Gathering time uses the fastest source the dashboard knows at your current level and gear. Type your own items per hour for anything else (e.g. herbs from Farming) — saved in this browser.</div>'+
+    '<table><thead><tr><th>Material</th><th>Needed</th><th>In bank</th><th>Used from bank</th><th>To get</th><th>Fastest source</th><th>Your items / hr</th><th>Gather time</th></tr></thead><tbody>'+rows.join("")+
+    '<tr><td><b>Total</b></td><td></td><td></td><td></td><td></td><td>'+(gp>0?fmt(gp)+" GP of shop purchases":"")+'</td><td></td><td><b>'+mTime(tot)+'</b></td></tr></tbody></table>'+
     (unk.length?'<div class="legend warn" style="margin-top:6px">Not counted (no source in the dashboard): '+unk.map(esc).join(", ")+'. Type how many you get per hour to include them.</div>':'')}
 function gRerender(){gReset();_cFull=null;_hFull=null;_rFull=null;if(S&&S.mastery&&tab==="m")S.mastery()}
 document.addEventListener("change",function(e){var d=e.target.dataset||{};
@@ -3629,7 +3633,7 @@ function mv2Apply(D){
   if(D.skills.Herblore){put(HMP,D.skills.Herblore);hsave()}
   if(D.skills.Runecrafting){put(RP,D.skills.Runecrafting);rsave()}
   if(D.herb)HSAVE=D.herb;
-  if(D.bank)GBANK=D.bank;if(typeof gReset==="function")gReset();
+  if(D.bank){GBANK=D.bank;GBANKAT=D.mod||D.at}if(typeof gReset==="function")gReset();
   try{localStorage.setItem("mv2hlvl",LVLS.herblore);localStorage.setItem("mv2clvl",LVLS.crafting)}catch(e){}
   _mFull=null;_cFull=null;_wFull=null;_hFull=null;_rFull=null;if(typeof _tFull!=="undefined")_tFull=null;
   var tr=document.getElementById("mTrack");if(tr)tr.dataset.built="";
